@@ -1,0 +1,174 @@
+services:
+  - type: web
+    name: hoppay-user-service
+    runtime: docker
+    dockerfilePath: ./user-service/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value:
+      - key: SPRING_DATASOURCE_USERNAME
+        value: avnadmin
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: BANK_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-bank-service
+          property: host
+
+
+  - type: web
+    name: hoppay-relay-service-1
+    runtime: docker
+    dockerfilePath: ./relay-service-1/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value:
+      - key: SPRING_DATASOURCE_USERNAME
+        value: avnadmin
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: NEXT_NODE_URL
+        fromService:
+          type: web
+          name: hoppay-relay-service-2
+          property: host
+      - key: TRANSACTION_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-transaction-service
+          property: host
+
+
+  - type: web
+    name: hoppay-relay-service-2
+    runtime: docker
+    dockerfilePath: ./relay-service-2/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value:
+      - key: SPRING_DATASOURCE_USERNAME
+        value: avnadmin
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: NEXT_NODE_URL
+        fromService:
+          type: web
+          name: hoppay-gateway-service
+          property: host
+      - key: TRANSACTION_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-transaction-service
+          property: host
+
+
+  - type: web
+    name: hoppay-gateway-service
+    runtime: docker
+    dockerfilePath: ./gateway-service/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value:
+      - key: SPRING_DATASOURCE_USERNAME
+        value: avnadmin
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: BANK_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-bank-service
+          property: host
+      - key: TRANSACTION_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-transaction-service
+          property: host
+
+
+  - type: web
+    name: hoppay-bank-service
+    runtime: docker
+    dockerfilePath: ./bank-service/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value:
+      - key: SPRING_DATASOURCE_USERNAME
+        value: avnadmin
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: TRANSACTION_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-transaction-service
+          property: host
+
+
+  - type: web
+    name: hoppay-transaction-service
+    runtime: docker
+    dockerfilePath: ./transaction-service/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        value:
+      - key: SPRING_DATASOURCE_USERNAME
+        value: avnadmin
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: USER_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-user-service
+          property: host
+      - key: BANK_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-bank-service
+          property: host
+      - key: NEXT_NODE_URL
+        fromService:
+          type: web
+          name: hoppay-relay-service-1
+          property: host
+
+
+  - type: web
+    name: hoppay-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: VITE_USER_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-user-service
+          property: host
+      - key: VITE_BANK_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-bank-service
+          property: host
+      - key: VITE_TRANSACTION_SERVICE_URL
+        fromService:
+          type: web
+          name: hoppay-transaction-service
+          property: host
