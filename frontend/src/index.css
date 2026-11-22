@@ -1,15 +1,29 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 @import "tailwindcss";
 
 @layer base {
-  body {
-    @apply bg-white text-black font-sans antialiased;
-  }
+    body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        background-color: #F6F7FB;
+        color: #111827;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    h1, h2, h3, .font-display {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    }
+
+    .font-mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
 }
 
-/* Force pointer cursor on all buttons and clickable elements */
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
 button, a, select, input[type="submit"], input[type="button"], [role="button"] {
-  cursor: pointer !important;
+    cursor: pointer !important;
 }
-
