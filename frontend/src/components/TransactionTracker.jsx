@@ -31,14 +31,20 @@ export default function TransactionTracker({ transactionId, onClose }) {
             COMPLETED: 6
         };
 
-        const terminalEvent = events.find(
-            (e) =>
-                e.transactionStatus === 'SUCCESS' ||
-                e.transactionStatus === 'FAILED' ||
-                e.transactionStatus === 'EXPIRED' ||
-                e.currentStage === 'COMPLETED'
+
+        const successEvent = events.find(
+            (e) => e.transactionStatus === 'SUCCESS' || e.currentStage === 'COMPLETED'
         );
-        if (terminalEvent) return terminalEvent;
+        if (successEvent) return successEvent;
+
+
+        const latestEvent = events[events.length - 1];
+        if (
+            latestEvent.transactionStatus === 'FAILED' ||
+            latestEvent.transactionStatus === 'EXPIRED'
+        ) {
+            return latestEvent;
+        }
 
         let best = events[0];
         for (const evt of events) {
@@ -85,16 +91,20 @@ export default function TransactionTracker({ transactionId, onClose }) {
     useEffect(() => {
         if (!transactionId) return;
 
+        let isCancelled = false;
+        const abortController = new AbortController();
+
         setConnectionStatus('CONNECTING');
         setEvents([]);
 
         const mergeEvents = (existing, incoming) => {
+            const seenKeys = new Set(existing.map((e) => `${e.currentStage}::${e.message}`));
             const merged = [...existing];
+
             for (const evt of incoming) {
-                const isDupe = merged.some(
-                    (e) => e.message === evt.message && e.currentStage === evt.currentStage
-                );
-                if (!isDupe) {
+                const key = `${evt.currentStage}::${evt.message}`;
+                if (!seenKeys.has(key)) {
+                    seenKeys.add(key);
                     merged.push(evt);
                 }
             }
@@ -107,50 +117,56 @@ export default function TransactionTracker({ transactionId, onClose }) {
         const transactionServiceUrl = TRANSACTION_SERVICE_URL;
 
         const fetchHistory = () => {
+            if (isCancelled) return;
+
             axios
                 .get(`${transactionServiceUrl}/api/transactions/${transactionId}/events`, {
-                    headers: { Authorization: `Bearer ${token}` }
+                    headers: { Authorization: `Bearer ${token}` },
+                    signal: abortController.signal
                 })
                 .then((res) => {
-                    if (res.data && res.data.length > 0) {
-                        setEvents((prev) => mergeEvents(prev, res.data));
-                        if (
-                            res.data.some(
-                                (e) =>
-                                    e.currentStage === 'COMPLETED' ||
-                                    e.transactionStatus === 'SUCCESS' ||
-                                    e.transactionStatus === 'FAILED'
-                            )
-                        ) {
-                            isTerminal = true;
-                        }
+                    if (isCancelled || !res.data || res.data.length === 0) return;
+                    setEvents((prev) => mergeEvents(prev, res.data));
+                    if (
+                        res.data.some(
+                            (e) =>
+                                e.currentStage === 'COMPLETED' ||
+                                e.transactionStatus === 'SUCCESS' ||
+                                e.transactionStatus === 'FAILED'
+                        )
+                    ) {
+                        isTerminal = true;
                     }
                 })
-                .catch((err) => console.error('[Tracker] Failed to fetch history:', err));
+                .catch((err) => {
+                    if (!axios.isCancel(err)) {
+                        console.error('[Tracker] Failed to fetch history:', err);
+                    }
+                });
 
             axios
                 .get(`${transactionServiceUrl}/api/transactions/${transactionId}`, {
-                    headers: { Authorization: `Bearer ${token}` }
+                    headers: { Authorization: `Bearer ${token}` },
+                    signal: abortController.signal
                 })
                 .then((res) => {
-                    if (res.data && res.data.status === 'SUCCESS') {
-                        setEvents((prev) => {
-                            const hasCompleted = prev.some((e) => e.currentStage === 'COMPLETED');
-                            if (!hasCompleted) {
-                                return mergeEvents(prev, [
-                                    {
-                                        transactionId,
-                                        currentStage: 'COMPLETED',
-                                        transactionStatus: 'SUCCESS',
-                                        message: 'Transaction Completed Successfully',
-                                        timestamp: new Date().toISOString()
-                                    }
-                                ]);
-                            }
-                            return prev;
-                        });
-                        isTerminal = true;
-                    }
+                    if (isCancelled || !res.data || res.data.status !== 'SUCCESS') return;
+                    setEvents((prev) => {
+                        const hasCompleted = prev.some((e) => e.currentStage === 'COMPLETED');
+                        if (!hasCompleted) {
+                            return mergeEvents(prev, [
+                                {
+                                    transactionId,
+                                    currentStage: 'COMPLETED',
+                                    transactionStatus: 'SUCCESS',
+                                    message: 'Transaction Completed Successfully',
+                                    timestamp: new Date().toISOString()
+                                }
+                            ]);
+                        }
+                        return prev;
+                    });
+                    isTerminal = true;
                 })
                 .catch(() => {});
         };
@@ -160,7 +176,7 @@ export default function TransactionTracker({ transactionId, onClose }) {
         let pollCount = 0;
         const pollInterval = setInterval(() => {
             pollCount++;
-            if (isTerminal || pollCount > 40) {
+            if (isCancelled || isTerminal || pollCount > 40) {
                 clearInterval(pollInterval);
                 return;
             }
@@ -175,63 +191,55 @@ export default function TransactionTracker({ transactionId, onClose }) {
         });
 
         stompClient.onConnect = () => {
+            if (isCancelled) return;
             setConnectionStatus('CONNECTED');
             stompClient.subscribe(`/topic/transactions/${transactionId}`, (message) => {
+                if (isCancelled) return;
                 const event = JSON.parse(message.body);
-                setEvents((prev) => {
-                    const isDupe = prev.some(
-                        (e) => e.message === event.message && e.currentStage === event.currentStage
-                    );
-                    if (isDupe) return prev;
-                    const updated = [...prev, event];
-                    updated.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-                    return updated;
-                });
+                setEvents((prev) => mergeEvents(prev, [event]));
             });
         };
 
-        stompClient.onWebSocketClose = () => setConnectionStatus('DISCONNECTED');
-        stompClient.onStompError = () => setConnectionStatus('ERROR');
+        stompClient.onWebSocketClose = () => {
+            if (!isCancelled) setConnectionStatus('DISCONNECTED');
+        };
+        stompClient.onStompError = () => {
+            if (!isCancelled) setConnectionStatus('ERROR');
+        };
 
         stompClient.activate();
 
         return () => {
+            isCancelled = true;
+            abortController.abort();
             clearInterval(pollInterval);
             stompClient.deactivate();
         };
     }, [transactionId]);
 
     const getStepState = (stepKey) => {
-        const isFailed = events.some((e) => e.transactionStatus === 'FAILED');
-        const isExpired = events.some((e) => e.transactionStatus === 'EXPIRED');
         const isSuccess = events.some(
             (e) => e.transactionStatus === 'SUCCESS' || e.currentStage === 'COMPLETED'
         );
 
         const stepEvent = [...events].reverse().find((e) => e.currentStage === stepKey);
-        const hasEvent = !!stepEvent;
 
-        if (isFailed || isExpired) {
-            const failedEvent = events.find(
-                (e) => e.transactionStatus === 'FAILED' || e.transactionStatus === 'EXPIRED'
-            );
-            if (failedEvent && failedEvent.currentStage === stepKey) {
-                return { status: 'FAILED', event: failedEvent };
-            }
-            if (hasEvent && stepEvent.transactionStatus !== 'FAILED' && stepEvent.transactionStatus !== 'EXPIRED') {
-                return { status: 'SUCCESS', event: stepEvent };
-            }
+        if (isSuccess) {
+            return {
+                status: 'SUCCESS',
+                event: stepEvent || {
+                    currentStage: stepKey,
+                    transactionStatus: 'SUCCESS',
+                    message: 'Hop verified & settled'
+                }
+            };
         }
 
-        if (hasEvent) {
+        if (stepEvent) {
             if (stepEvent.transactionStatus === 'FAILED' || stepEvent.transactionStatus === 'EXPIRED') {
                 return { status: 'FAILED', event: stepEvent };
             }
             return { status: 'SUCCESS', event: stepEvent };
-        }
-
-        if (isSuccess) {
-            return { status: 'SUCCESS', event: null };
         }
 
         if (derivedStatus && derivedStatus.currentStage === stepKey) {
@@ -306,7 +314,7 @@ export default function TransactionTracker({ transactionId, onClose }) {
                     <div className="hidden md:block absolute left-8 right-8 top-4 h-[2px] bg-slate-200 z-0" />
 
                     {steps.map((step, idx) => {
-                        const { status } = getStepState(step.key);
+                        const { status, event } = getStepState(step.key);
 
                         let circleStyle = 'bg-white border-slate-200 text-slate-400';
                         let labelStyle = 'text-slate-400 font-medium';
@@ -328,7 +336,11 @@ export default function TransactionTracker({ transactionId, onClose }) {
                         }
 
                         return (
-                            <div key={step.key} className="flex flex-col items-center z-10 relative">
+                            <div
+                                key={step.key}
+                                title={event?.message || step.label}
+                                className="flex flex-col items-center z-10 relative"
+                            >
                                 <div
                                     className={`relative w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-bold transition-all duration-300 ${circleStyle}`}
                                 >
