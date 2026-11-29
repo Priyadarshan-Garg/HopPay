@@ -35,7 +35,7 @@ Frontend -> Transaction Service (Encrypt) -> Relay 1 -> Relay 2 -> Gateway -> Ba
 ![Dashboard](docs/screenshots/demo.gif)
 
 ### Live Packet Hop Tracker
-[![Watch HopPay Demo](docs/screenshots/HopPay-Image.png)](https://drive.google.com/drive/folders/1auwJjfB-7StZ7IaCeuyB2qo5hsX1xOGj?usp=sharing)
+[![Watch HopPay Demo](docs/screenshots/HopPay-img.png)](https://drive.google.com/drive/folders/1auwJjfB-7StZ7IaCeuyB2qo5hsX1xOGj?usp=sharing)
 
 **[▶ Watch HopPay Live Demo Video](https://drive.google.com/drive/folders/1auwJjfB-7StZ7IaCeuyB2qo5hsX1xOGj?usp=sharing)**
 
