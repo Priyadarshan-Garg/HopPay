@@ -29,13 +29,15 @@ Frontend -> Transaction Service (Encrypt) -> Relay 1 -> Relay 2 -> Gateway -> Ba
 - **Idempotency:** `bank-service` tracks processed transaction UUIDs so retried or duplicate packets cannot cause double-spending.
 - **Live Status Tracking:** `transaction-service` broadcasts hop events over STOMP/SockJS so the frontend updates each stage in real time.
 
-## Screenshots
+## Screenshots & Demo
 
 ### Dashboard & Payment Simulator
-![Dashboard](docs/screenshots/dashboard.webp)
+![Dashboard](docs/screenshots/demo.gif)
 
 ### Live Packet Hop Tracker
-![Live Tracker](docs/screenshots/live-tracker.webp)
+[![Watch HopPay Demo](docs/screenshots/HopPay-Image.png)](https://drive.google.com/drive/folders/1auwJjfB-7StZ7IaCeuyB2qo5hsX1xOGj?usp=sharing)
+
+**[▶ Watch HopPay Live Demo Video](https://drive.google.com/drive/folders/1auwJjfB-7StZ7IaCeuyB2qo5hsX1xOGj?usp=sharing)**
 
 ## Running Locally
 
